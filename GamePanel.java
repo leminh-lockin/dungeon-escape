@@ -1,5 +1,7 @@
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 
 /**
  * GamePanel class
@@ -35,6 +37,42 @@ class GamePanel extends JPanel {
         setPreferredSize(new Dimension(
                 dungeon.getCols() * TILE_SIZE,
                 dungeon.getRows() * TILE_SIZE));
+        setupKeyBindings();
+    }
+
+    /*
+     * Registers Swing key bindings so that WASD and the arrow keys move the
+     * player one tile at a time while this panel has window focus.
+     */
+    private void setupKeyBindings() {
+        InputMap im = getInputMap(WHEN_IN_FOCUSED_WINDOW);
+        ActionMap am = getActionMap();
+
+        bindMove(im, am, "UP", KeyEvent.VK_UP, -1, 0);
+        bindMove(im, am, "DOWN", KeyEvent.VK_DOWN, 1, 0);
+        bindMove(im, am, "LEFT", KeyEvent.VK_LEFT, 0, -1);
+        bindMove(im, am, "RIGHT", KeyEvent.VK_RIGHT, 0, 1);
+        bindMove(im, am, "UP_W", KeyEvent.VK_W, -1, 0);
+        bindMove(im, am, "DOWN_S", KeyEvent.VK_S, 1, 0);
+        bindMove(im, am, "LEFT_A", KeyEvent.VK_A, 0, -1);
+        bindMove(im, am, "RIGHT_D", KeyEvent.VK_D, 0, 1);
+    }
+
+    /*
+     * Binds a single key to an action that attempts the given move and
+     * repaints only when the move succeeds.
+     */
+    private void bindMove(InputMap im, ActionMap am, String action,
+                          int key, int dRow, int dCol) {
+        im.put(KeyStroke.getKeyStroke(key, 0), action);
+        am.put(action, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                if (dungeon.movePlayer(dRow, dCol)) {
+                    repaint();
+                }
+            }
+        });
     }
 
     /**

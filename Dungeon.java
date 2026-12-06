@@ -103,4 +103,22 @@ public class Dungeon {
     public int getPlayerCol() {
         return playerCol;
     }
+
+    /**
+     * Attempts to move the player by the given row/column delta. The move is
+     * only applied if the destination tile is walkable.
+     * @param dRow the row delta (typically -1, 0, or 1)
+     * @param dCol the column delta (typically -1, 0, or 1)
+     * @return true if the player moved, false if the move was blocked
+     */
+    public boolean movePlayer(int dRow, int dCol) {
+        int newRow = playerRow + dRow;
+        int newCol = playerCol + dCol;
+        if (isWalkable(newRow, newCol)) {
+            playerRow = newRow;
+            playerCol = newCol;
+            return true;
+        }
+        return false;
+    }
 }
