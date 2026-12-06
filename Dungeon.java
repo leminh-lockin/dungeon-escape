@@ -23,6 +23,9 @@ public class Dungeon {
     private int playerRow;
     private int playerCol;
 
+    // Counts the number of successful moves made by the player.
+    private int turnCount;
+
     /**
      * Builds the default dungeon: a rectangular wall border surrounding an
      * open floor interior, with the player placed at the center floor tile.
@@ -42,6 +45,9 @@ public class Dungeon {
         // Place the player on an open floor tile near the center.
         playerRow = ROWS / 2;
         playerCol = COLS / 2;
+
+        // The game starts on turn zero.
+        turnCount = 0;
     }
 
     /**
@@ -105,20 +111,37 @@ public class Dungeon {
     }
 
     /**
-     * Attempts to move the player by the given row/column delta. The move is
-     * only applied if the destination tile is walkable.
-     * @param dRow the row delta (typically -1, 0, or 1)
-     * @param dCol the column delta (typically -1, 0, or 1)
-     * @return true if the player moved, false if the move was blocked
+     * Attempts to move the player by the given row/column delta. A move is
+     * valid only if it shifts the player exactly one cell horizontally or
+     * vertically and lands on a walkable tile inside the grid. Diagonal moves,
+     * multi-cell moves, zero moves, wall moves, and out-of-bounds moves are all
+     * rejected and leave the player position and turn count unchanged.
+     * @param dRow the row delta
+     * @param dCol the column delta
+     * @return true if the player moved, false if the move was rejected
      */
     public boolean movePlayer(int dRow, int dCol) {
+        // A legal step changes exactly one axis by exactly one cell. This
+        // rejects diagonals (both axes change), multi-cell, and zero moves.
+        if (Math.abs(dRow) + Math.abs(dCol) != 1) {
+            return false;
+        }
         int newRow = playerRow + dRow;
         int newCol = playerCol + dCol;
         if (isWalkable(newRow, newCol)) {
             playerRow = newRow;
             playerCol = newCol;
+            turnCount++;
             return true;
         }
         return false;
+    }
+
+    /**
+     * Returns the number of successful moves the player has made.
+     * @return the current turn count
+     */
+    public int getTurnCount() {
+        return turnCount;
     }
 }
