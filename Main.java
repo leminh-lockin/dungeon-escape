@@ -1,49 +1,38 @@
 import javax.swing.*;
-import java.awt.*;
 
 /**
  * Main class
- * Creates the SwingUtilities invoke later
- * Initializes the GamePanel object and adds sprites
+ * Launches the dungeon application. It builds the game-logic model
+ * (Dungeon), wraps it in the Swing rendering panel (GamePanel), and shows
+ * everything inside a JFrame.
  *
- * @author Purdue CS
- * @version April 10, 2026
+ * @author Le Minh Loc
+ * @version December 6, 2026
  */
-
 public class Main {
 
-    // Main method for the program
+    /**
+     * Program entry point. Creates and shows the GUI on the Swing
+     * event-dispatch thread.
+     * @param args command-line arguments (unused)
+     */
     public static void main(String[] args) {
-        // Run the GUI
-        createGUI();
+        SwingUtilities.invokeLater(Main::createGUI);
     }
 
     /*
-     * Declares the invokeLater()
-     * Sets up the JFrame and GamePanel
-     * Adds sprites to the GamePanel
+     * Sets up the model, the rendering panel, and the enclosing frame, then
+     * makes the window visible.
      */
     private static void createGUI() {
-        SwingUtilities.invokeLater(() -> {
-            // Initialize JFrame
-            JFrame frame = new JFrame("Sprite Example");
+        Dungeon dungeon = new Dungeon();
 
-            // Initialize GamePanel to be a dark green
-            GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
-
-            // Add 3 PixelSprites to the GamePanel
-            // Courtesy of Veronica Choulga
-            panel.addSprite(new PixelSprite("yellow_ducky.png", 200, 200));
-            panel.addSprite(new PixelSprite("horse_ducky.png", 400, 400));
-            panel.addSprite(new PixelSprite("train_character.png", 400, 100));
-
-            // Set up the frame parameters and make visible
-            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setSize(800, 600);
-            frame.setLocationRelativeTo(null);
-            frame.add(panel);
-            frame.setVisible(true);
-        });
+        JFrame frame = new JFrame("Dungeon");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setResizable(false);
+        frame.add(new GamePanel(dungeon));
+        frame.pack();
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
     }
 }
-
