@@ -19,6 +19,11 @@ public class Dungeon {
     // The tile grid, indexed as grid[row][col].
     private final TileType[][] grid;
 
+    // Tracks which floor tiles still hold a collectible coin. Indexed as
+    // coinGrid[row][col]; a collected coin sets its cell back to false so it
+    // can never award points again.
+    private final boolean[][] coinGrid;
+
     // The player's position in grid coordinates.
     private int playerRow;
     private int playerCol;
@@ -26,12 +31,29 @@ public class Dungeon {
     // Counts the number of successful moves made by the player.
     private int turnCount;
 
+    // The player's current score, increased when coins are collected.
+    private int score;
+
+    // Points awarded for collecting a single coin.
+    public static final int COIN_VALUE = 10;
+
+    // Fixed, reachable coin positions as {row, col} pairs. Every coordinate is
+    // an interior floor tile well inside the wall border, so all are reachable.
+    private static final int[][] COIN_POSITIONS = {
+            {1, 1},
+            {1, COLS - 2},
+            {ROWS - 2, 1},
+            {ROWS - 2, COLS - 2},
+            {ROWS / 2, 2}
+    };
+
     /**
      * Builds the default dungeon: a rectangular wall border surrounding an
      * open floor interior, with the player placed at the center floor tile.
      */
     public Dungeon() {
         grid = new TileType[ROWS][COLS];
+        coinGrid = new boolean[ROWS][COLS];
 
         // Fill the interior with floor, then raise the border walls.
         for (int row = 0; row < ROWS; row++) {
@@ -46,8 +68,20 @@ public class Dungeon {
         playerRow = ROWS / 2;
         playerCol = COLS / 2;
 
-        // The game starts on turn zero.
+        // Place coins at the fixed positions, skipping any that would overlap
+        // the player's starting tile so the player never spawns on a coin.
+        for (int[] pos : COIN_POSITIONS) {
+            int row = pos[0];
+            int col = pos[1];
+            if (grid[row][col] == TileType.FLOOR
+                    && !(row == playerRow && col == playerCol)) {
+                coinGrid[row][col] = true;
+            }
+        }
+
+        // The game starts on turn zero with a score of zero.
         turnCount = 0;
+        score = 0;
     }
 
     /**
@@ -132,6 +166,12 @@ public class Dungeon {
             playerRow = newRow;
             playerCol = newCol;
             turnCount++;
+            // Collect any coin on the tile the player just entered, removing it
+            // so it can never award points again.
+            if (coinGrid[newRow][newCol]) {
+                coinGrid[newRow][newCol] = false;
+                score += COIN_VALUE;
+            }
             return true;
         }
         return false;
@@ -143,5 +183,26 @@ public class Dungeon {
      */
     public int getTurnCount() {
         return turnCount;
+    }
+
+    /**
+     * Returns the player's current score.
+     * @return the score
+     */
+    public int getScore() {
+        return score;
+    }
+
+    /**
+     * Reports whether an uncollected coin remains on the given tile.
+     * @param row the row index
+     * @param col the column index
+     * @return true if a coin is present at those coordinates
+     */
+    public boolean hasCoin(int row, int col) {
+        if (row < 0 || row >= ROWS || col < 0 || col >= COLS) {
+            return false;
+        }
+        return coinGrid[row][col];
     }
 }
