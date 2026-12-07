@@ -29,9 +29,18 @@ class GamePanel extends JPanel {
     private static final Color PLAYER_COLOR = Color.decode("#ffd23f");
     private static final Color COIN_COLOR = Color.decode("#f5b400");
     private static final Color COIN_EDGE_COLOR = Color.decode("#7a5200");
+    private static final Color KEY_COLOR = Color.decode("#d4af37");
+    private static final Color KEY_EDGE_COLOR = Color.decode("#6e5410");
+    private static final Color EXIT_LOCKED_COLOR = Color.decode("#7a2e2e");
+    private static final Color EXIT_LOCKED_EDGE = Color.decode("#2a0f0f");
+    private static final Color EXIT_UNLOCKED_COLOR = Color.decode("#2ecc71");
+    private static final Color EXIT_UNLOCKED_EDGE = Color.decode("#146b3a");
     private static final Color GRID_COLOR = Color.decode("#26262f");
     private static final Color HUD_BG_COLOR = Color.decode("#15151c");
     private static final Color HUD_TEXT_COLOR = Color.decode("#ffd23f");
+    private static final Color KEY_HELD_COLOR = Color.decode("#2ecc71");
+    private static final Color COMPLETION_OVERLAY = new Color(0, 0, 0, 170);
+    private static final Color COMPLETION_TEXT_COLOR = Color.decode("#ffffff");
 
     /**
      * Creates a panel that renders the given dungeon.
@@ -104,6 +113,9 @@ class GamePanel extends JPanel {
             }
         }
 
+        // Draw the exit, colored by whether it is locked or unlocked.
+        drawExit(g2, dungeon.getExitRow(), dungeon.getExitCol(), dungeon.hasKey());
+
         // Draw any remaining coins on top of the floor tiles.
         for (int row = 0; row < dungeon.getRows(); row++) {
             for (int col = 0; col < dungeon.getCols(); col++) {
@@ -113,8 +125,18 @@ class GamePanel extends JPanel {
             }
         }
 
+        // Draw the key on top of the floor, if it has not been collected.
+        if (dungeon.isKeyPresent()) {
+            drawKey(g2, dungeon.getKeyRow(), dungeon.getKeyCol());
+        }
+
         // Draw the player on top of the tiles.
         drawPlayer(g2, dungeon.getPlayerRow(), dungeon.getPlayerCol());
+
+        // Overlay a completion message once the dungeon is finished.
+        if (dungeon.isCompleted()) {
+            drawCompletionMessage(g2);
+        }
     }
 
     /*
@@ -166,18 +188,118 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Draws the heads-up display band and the current score within it.
+     * Draws the exit tile. A locked exit is rendered as a dark red square with
+     * a small keyhole; an unlocked exit is a green square with an open doorway,
+     * so the two states are visually distinct.
+     */
+    private void drawExit(Graphics2D g2, int row, int col, boolean unlocked) {
+        int x = col * TILE_SIZE;
+        int y = HUD_HEIGHT + row * TILE_SIZE;
+        int pad = TILE_SIZE / 6;
+
+        Color face = unlocked ? EXIT_UNLOCKED_COLOR : EXIT_LOCKED_COLOR;
+        Color edge = unlocked ? EXIT_UNLOCKED_EDGE : EXIT_LOCKED_EDGE;
+
+        g2.setColor(face);
+        g2.fillRoundRect(x + pad, y + pad, TILE_SIZE - 2 * pad,
+                TILE_SIZE - 2 * pad, 10, 10);
+        g2.setColor(edge);
+        g2.drawRoundRect(x + pad, y + pad, TILE_SIZE - 2 * pad,
+                TILE_SIZE - 2 * pad, 10, 10);
+
+        int cx = x + TILE_SIZE / 2;
+        if (unlocked) {
+            // Open doorway: a tall rounded rectangle arch.
+            int dw = TILE_SIZE / 3;
+            int dh = TILE_SIZE - 2 * pad;
+            g2.setColor(edge);
+            g2.fillRoundRect(cx - dw / 2, y + pad, dw, dh, 12, 12);
+        } else {
+            // Keyhole: a small circle with a short stem beneath it.
+            int kr = TILE_SIZE / 10;
+            g2.setColor(edge);
+            g2.fillOval(cx - kr, y + TILE_SIZE / 2 - kr * 2, kr * 2, kr * 2);
+            g2.fillRect(cx - kr / 2, y + TILE_SIZE / 2 - kr, kr, TILE_SIZE / 4);
+        }
+    }
+
+    /*
+     * Draws the collectible key as a simple gold key: a round bow (head) with a
+     * shaft and two teeth. This is clearly different from the coin diamond and
+     * the circular player.
+     */
+    private void drawKey(Graphics2D g2, int row, int col) {
+        int x = col * TILE_SIZE;
+        int y = HUD_HEIGHT + row * TILE_SIZE;
+        int s = TILE_SIZE;
+
+        int bowR = s / 5;
+        int bowCx = x + s / 4;
+        int bowCy = y + s / 2;
+
+        // Shaft from the bow to the tip of the key.
+        int shaftY = bowCy;
+        int shaftLeft = bowCx + bowR - 2;
+        int shaftRight = x + 3 * s / 4;
+
+        g2.setColor(KEY_COLOR);
+        g2.fillRect(shaftLeft, shaftY - 2, shaftRight - shaftLeft, 4);
+
+        // Two teeth near the tip, pointing downward.
+        g2.fillRect(shaftRight - 2, shaftY, 3, s / 6);
+        g2.fillRect(shaftRight - s / 6, shaftY, 3, s / 8);
+
+        // Bow (head): a filled ring.
+        g2.setColor(KEY_COLOR);
+        g2.fillOval(bowCx - bowR, bowCy - bowR, bowR * 2, bowR * 2);
+        g2.setColor(FLOOR_COLOR);
+        int hole = bowR / 2;
+        g2.fillOval(bowCx - hole, bowCy - hole, hole * 2, hole * 2);
+        g2.setColor(KEY_EDGE_COLOR);
+        g2.drawOval(bowCx - bowR, bowCy - bowR, bowR * 2, bowR * 2);
+    }
+
+    /*
+     * Overlays a translucent band and a temporary completion message across the
+     * center of the dungeon once the player reaches the exit.
+     */
+    private void drawCompletionMessage(Graphics2D g2) {
+        int w = getWidth();
+        int h = getHeight();
+        int bandHeight = HUD_HEIGHT + 2 * TILE_SIZE;
+        int bandY = (h - bandHeight) / 2;
+
+        g2.setColor(COMPLETION_OVERLAY);
+        g2.fillRect(0, bandY, w, bandHeight);
+
+        g2.setColor(COMPLETION_TEXT_COLOR);
+        g2.setFont(getFont().deriveFont(Font.BOLD, 28f));
+        String message = "Dungeon Completed!";
+        FontMetrics fm = g2.getFontMetrics();
+        int textX = (w - fm.stringWidth(message)) / 2;
+        int textY = bandY + bandHeight / 2 + fm.getAscent() / 2;
+        g2.drawString(message, textX, textY);
+    }
+
+    /*
+     * Draws the heads-up display band showing the current score and whether the
+     * player currently possesses the key.
      */
     private void drawHud(Graphics2D g2) {
         g2.setColor(HUD_BG_COLOR);
         g2.fillRect(0, 0, getWidth(), HUD_HEIGHT);
 
-        g2.setColor(HUD_TEXT_COLOR);
         g2.setFont(getFont().deriveFont(Font.BOLD, 18f));
-        String text = "Score: " + dungeon.getScore();
-        int textX = 12;
-        int textY = (HUD_HEIGHT + g2.getFontMetrics().getAscent()
-                - g2.getFontMetrics().getDescent()) / 2;
-        g2.drawString(text, textX, textY);
+        FontMetrics fm = g2.getFontMetrics();
+        int textY = (HUD_HEIGHT + fm.getAscent() - fm.getDescent()) / 2;
+
+        // Score, on the left.
+        g2.setColor(HUD_TEXT_COLOR);
+        g2.drawString("Score: " + dungeon.getScore(), 12, textY);
+
+        // Key possession, on the right.
+        String keyText = dungeon.hasKey() ? "Key: Yes" : "Key: No";
+        g2.setColor(dungeon.hasKey() ? KEY_HELD_COLOR : HUD_TEXT_COLOR);
+        g2.drawString(keyText, getWidth() - fm.stringWidth(keyText) - 12, textY);
     }
 }

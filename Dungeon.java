@@ -34,11 +34,32 @@ public class Dungeon {
     // The player's current score, increased when coins are collected.
     private int score;
 
+    // Whether the player currently possesses the key.
+    private boolean hasKey;
+
+    // The fixed location of the single key, as {row, col}.
+    private int keyRow;
+    private int keyCol;
+
+    // Whether the key still lies uncollected on its tile.
+    private boolean keyPresent;
+
+    // The fixed location of the single exit, as {row, col}.
+    private final int exitRow;
+    private final int exitCol;
+
+    // Whether the player has completed the dungeon by reaching the exit.
+    private boolean completed;
+
     // Points awarded for collecting a single coin.
     public static final int COIN_VALUE = 10;
 
+    // Points awarded once for completing the dungeon.
+    public static final int COMPLETION_BONUS = 100;
+
     // Fixed, reachable coin positions as {row, col} pairs. Every coordinate is
     // an interior floor tile well inside the wall border, so all are reachable.
+    // None coincides with the key, the exit, or the player's starting tile.
     private static final int[][] COIN_POSITIONS = {
             {1, 1},
             {1, COLS - 2},
@@ -46,6 +67,16 @@ public class Dungeon {
             {ROWS - 2, COLS - 2},
             {ROWS / 2, 2}
     };
+
+    // Fixed, reachable key position (interior floor, not on the player start,
+    // a coin, or the exit).
+    private static final int KEY_ROW = ROWS - 2;
+    private static final int KEY_COL = COLS / 2;
+
+    // Fixed, reachable exit position (interior floor, not on the player start,
+    // a coin, or the key).
+    private static final int EXIT_ROW = ROWS / 2;
+    private static final int EXIT_COL = COLS - 2;
 
     /**
      * Builds the default dungeon: a rectangular wall border surrounding an
@@ -79,7 +110,16 @@ public class Dungeon {
             }
         }
 
-        // The game starts on turn zero with a score of zero.
+        // Place the single key and the single exit at their fixed tiles.
+        keyRow = KEY_ROW;
+        keyCol = KEY_COL;
+        keyPresent = true;
+        exitRow = EXIT_ROW;
+        exitCol = EXIT_COL;
+
+        // The game starts with no key, not completed, on turn zero, and zero points.
+        hasKey = false;
+        completed = false;
         turnCount = 0;
         score = 0;
     }
@@ -155,6 +195,10 @@ public class Dungeon {
      * @return true if the player moved, false if the move was rejected
      */
     public boolean movePlayer(int dRow, int dCol) {
+        // Once the dungeon is complete, the player can no longer move.
+        if (completed) {
+            return false;
+        }
         // A legal step changes exactly one axis by exactly one cell. This
         // rejects diagonals (both axes change), multi-cell, and zero moves.
         if (Math.abs(dRow) + Math.abs(dCol) != 1) {
@@ -162,19 +206,37 @@ public class Dungeon {
         }
         int newRow = playerRow + dRow;
         int newCol = playerCol + dCol;
-        if (isWalkable(newRow, newCol)) {
-            playerRow = newRow;
-            playerCol = newCol;
-            turnCount++;
-            // Collect any coin on the tile the player just entered, removing it
-            // so it can never award points again.
-            if (coinGrid[newRow][newCol]) {
-                coinGrid[newRow][newCol] = false;
-                score += COIN_VALUE;
-            }
-            return true;
+        if (!isWalkable(newRow, newCol)) {
+            return false;
         }
-        return false;
+        // The exit tile is only enterable once the player holds the key. A
+        // locked exit behaves like a wall: the move is rejected with no change
+        // to position, turn count, or score.
+        boolean targetIsExit = (newRow == exitRow && newCol == exitCol);
+        if (targetIsExit && !hasKey) {
+            return false;
+        }
+        playerRow = newRow;
+        playerCol = newCol;
+        turnCount++;
+        // Collect any coin on the tile the player just entered, removing it
+        // so it can never award points again.
+        if (coinGrid[newRow][newCol]) {
+            coinGrid[newRow][newCol] = false;
+            score += COIN_VALUE;
+        }
+        // Collect the key if the player entered its tile, unlocking the exit.
+        if (keyPresent && newRow == keyRow && newCol == keyCol) {
+            keyPresent = false;
+            hasKey = true;
+        }
+        // Entering the (now unlocked) exit completes the dungeon and awards
+        // the completion bonus exactly once.
+        if (targetIsExit) {
+            completed = true;
+            score += COMPLETION_BONUS;
+        }
+        return true;
     }
 
     /**
@@ -204,5 +266,61 @@ public class Dungeon {
             return false;
         }
         return coinGrid[row][col];
+    }
+
+    /**
+     * Reports whether the player currently possesses the key.
+     * @return true if the key has been collected
+     */
+    public boolean hasKey() {
+        return hasKey;
+    }
+
+    /**
+     * Reports whether the key still lies uncollected on its tile.
+     * @return true if the key is present and not yet collected
+     */
+    public boolean isKeyPresent() {
+        return keyPresent;
+    }
+
+    /**
+     * Returns the key's fixed row.
+     * @return key row index
+     */
+    public int getKeyRow() {
+        return keyRow;
+    }
+
+    /**
+     * Returns the key's fixed column.
+     * @return key column index
+     */
+    public int getKeyCol() {
+        return keyCol;
+    }
+
+    /**
+     * Returns the exit's fixed row.
+     * @return exit row index
+     */
+    public int getExitRow() {
+        return exitRow;
+    }
+
+    /**
+     * Returns the exit's fixed column.
+     * @return exit column index
+     */
+    public int getExitCol() {
+        return exitCol;
+    }
+
+    /**
+     * Reports whether the dungeon has been completed by reaching the exit.
+     * @return true if the dungeon is complete
+     */
+    public boolean isCompleted() {
+        return completed;
     }
 }
