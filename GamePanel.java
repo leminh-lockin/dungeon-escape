@@ -41,6 +41,9 @@ class GamePanel extends JPanel {
     private static final Color KEY_HELD_COLOR = Color.decode("#2ecc71");
     private static final Color COMPLETION_OVERLAY = new Color(0, 0, 0, 170);
     private static final Color COMPLETION_TEXT_COLOR = Color.decode("#ffffff");
+    private static final Color SLIME_COLOR = Color.decode("#3ddc5a");
+    private static final Color SLIME_EDGE_COLOR = Color.decode("#1f7a33");
+    private static final Color SLIME_EYE_COLOR = Color.decode("#10231a");
 
     /**
      * Creates a panel that renders the given dungeon.
@@ -130,6 +133,9 @@ class GamePanel extends JPanel {
             drawKey(g2, dungeon.getKeyRow(), dungeon.getKeyCol());
         }
 
+        // Draw the patrolling slime on top of the floor tiles.
+        drawSlime(g2, dungeon.getSlime());
+
         // Draw the player on top of the tiles.
         drawPlayer(g2, dungeon.getPlayerRow(), dungeon.getPlayerCol());
 
@@ -165,6 +171,39 @@ class GamePanel extends JPanel {
         g2.setColor(PLAYER_COLOR);
         g2.fillOval(x + margin, y + margin,
                 TILE_SIZE - 2 * margin, TILE_SIZE - 2 * margin);
+    }
+
+    /*
+     * Draws the patrolling slime as a temporary green creature: a rounded,
+     * dome-topped body resting on the floor line with two small eyes, clearly
+     * distinct from the circular gold player. The eyes sit toward the slime's
+     * facing direction to hint at which way it is moving.
+     */
+    private void drawSlime(Graphics2D g2, Slime slime) {
+        int x = slime.getCol() * TILE_SIZE;
+        int y = HUD_HEIGHT + slime.getRow() * TILE_SIZE;
+        int margin = TILE_SIZE / 6;
+        int bodyX = x + margin;
+        int bodyY = y + TILE_SIZE / 3;
+        int bodyW = TILE_SIZE - 2 * margin;
+        int bodyH = TILE_SIZE / 2;
+
+        // Dome-shaped body: a rounded rectangle sitting on the lower half.
+        g2.setColor(SLIME_COLOR);
+        g2.fillRoundRect(bodyX, bodyY, bodyW, bodyH, 16, 16);
+        g2.setColor(SLIME_EDGE_COLOR);
+        g2.drawRoundRect(bodyX, bodyY, bodyW, bodyH, 16, 16);
+
+        // Two eyes, nudged toward the facing direction.
+        int eyeR = TILE_SIZE / 14;
+        int eyeY = bodyY + bodyH / 3 - eyeR;
+        int look = (slime.getDirection() == Slime.DIR_LEFT) ? -TILE_SIZE / 12
+                : TILE_SIZE / 12;
+        int leftEyeX = bodyX + bodyW / 3 - eyeR + look;
+        int rightEyeX = bodyX + 2 * bodyW / 3 - eyeR + look;
+        g2.setColor(SLIME_EYE_COLOR);
+        g2.fillOval(leftEyeX, eyeY, eyeR * 2, eyeR * 2);
+        g2.fillOval(rightEyeX, eyeY, eyeR * 2, eyeR * 2);
     }
 
     /*

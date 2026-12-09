@@ -51,6 +51,10 @@ public class Dungeon {
     // Whether the player has completed the dungeon by reaching the exit.
     private boolean completed;
 
+    // The patrolling slime enemy. It takes one horizontal step after each
+    // successful player move.
+    private final Slime slime;
+
     // Points awarded for collecting a single coin.
     public static final int COIN_VALUE = 10;
 
@@ -122,6 +126,19 @@ public class Dungeon {
         completed = false;
         turnCount = 0;
         score = 0;
+
+        // Place the patrolling slime on an open floor tile away from the
+        // player's start, the coins, the key, and the exit. Row 1, column 3 is
+        // a clear interior floor that does not coincide with any of those.
+        slime = new Slime(1, 3, Slime.DIR_RIGHT);
+    }
+
+    /**
+     * Returns the patrolling slime enemy.
+     * @return the slime
+     */
+    public Slime getSlime() {
+        return slime;
     }
 
     /**
@@ -236,6 +253,9 @@ public class Dungeon {
             completed = true;
             score += COMPLETION_BONUS;
         }
+        // The slime takes one patrol step in response to a successful player
+        // move. Rejected moves leave the slime where it is.
+        slime.step(this);
         return true;
     }
 
