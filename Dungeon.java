@@ -51,9 +51,18 @@ public class Dungeon {
     // Whether the player has completed the dungeon by reaching the exit.
     private boolean completed;
 
-    // The patrolling slime enemy. It takes one horizontal step after each
-    // successful player move.
+    // The enemies that act in response to the player's successful moves. Each
+    // enemy takes a step according to its own move interval (see Enemy), so the
+    // slime acts every turn while the ghost acts every second turn. Holding
+    // them in a list keeps the game loop independent of any specific enemy type
+    // and lets more enemies be added later.
+    private final java.util.List<Enemy> enemies;
+
+    // The patrolling slime enemy, kept as a named field for accessors.
     private final Slime slime;
+
+    // The chasing ghost enemy, kept as a named field for accessors.
+    private final Ghost ghost;
 
     // Points awarded for collecting a single coin.
     public static final int COIN_VALUE = 10;
@@ -131,6 +140,19 @@ public class Dungeon {
         // player's start, the coins, the key, and the exit. Row 1, column 3 is
         // a clear interior floor that does not coincide with any of those.
         slime = new Slime(1, 3, Slime.DIR_RIGHT);
+
+        // Place the chasing ghost on an open floor tile far from both the
+        // player's start (center) and the slime. Row 9, column 2 is a clear
+        // interior floor that holds no coin and does not coincide with the key,
+        // the exit, the player's start, or the slime, giving the ghost room to
+        // approach without immediately reaching the player.
+        ghost = new Ghost(ROWS - 2, 2);
+
+        // Register both enemies so the game loop can step each on its own
+        // cadence. Order is irrelevant since their movement is independent.
+        enemies = new java.util.ArrayList<>();
+        enemies.add(slime);
+        enemies.add(ghost);
     }
 
     /**
@@ -139,6 +161,14 @@ public class Dungeon {
      */
     public Slime getSlime() {
         return slime;
+    }
+
+    /**
+     * Returns the chasing ghost enemy.
+     * @return the ghost
+     */
+    public Ghost getGhost() {
+        return ghost;
     }
 
     /**
@@ -253,9 +283,16 @@ public class Dungeon {
             completed = true;
             score += COMPLETION_BONUS;
         }
-        // The slime takes one patrol step in response to a successful player
-        // move. Rejected moves leave the slime where it is.
-        slime.step(this);
+        // Enemies act only in response to a successful player move (rejected
+        // moves skip this block entirely). Each enemy steps on its own cadence:
+        // an enemy moves when the turn count is a multiple of its interval, so
+        // the slime (interval 1) acts every turn while the ghost (interval 2)
+        // acts once every two successful moves.
+        for (Enemy enemy : enemies) {
+            if (turnCount % enemy.getMoveInterval() == 0) {
+                enemy.step(this);
+            }
+        }
         return true;
     }
 

@@ -44,6 +44,9 @@ class GamePanel extends JPanel {
     private static final Color SLIME_COLOR = Color.decode("#3ddc5a");
     private static final Color SLIME_EDGE_COLOR = Color.decode("#1f7a33");
     private static final Color SLIME_EYE_COLOR = Color.decode("#10231a");
+    private static final Color GHOST_COLOR = Color.decode("#dceffb");
+    private static final Color GHOST_EDGE_COLOR = Color.decode("#7fb4d6");
+    private static final Color GHOST_EYE_COLOR = Color.decode("#1b3a52");
 
     /**
      * Creates a panel that renders the given dungeon.
@@ -136,6 +139,9 @@ class GamePanel extends JPanel {
         // Draw the patrolling slime on top of the floor tiles.
         drawSlime(g2, dungeon.getSlime());
 
+        // Draw the chasing ghost on top of the floor tiles.
+        drawGhost(g2, dungeon.getGhost());
+
         // Draw the player on top of the tiles.
         drawPlayer(g2, dungeon.getPlayerRow(), dungeon.getPlayerCol());
 
@@ -202,6 +208,50 @@ class GamePanel extends JPanel {
         int leftEyeX = bodyX + bodyW / 3 - eyeR + look;
         int rightEyeX = bodyX + 2 * bodyW / 3 - eyeR + look;
         g2.setColor(SLIME_EYE_COLOR);
+        g2.fillOval(leftEyeX, eyeY, eyeR * 2, eyeR * 2);
+        g2.fillOval(rightEyeX, eyeY, eyeR * 2, eyeR * 2);
+    }
+
+    /*
+     * Draws the chasing ghost as a temporary pale blue-white specter: a
+     * dome-topped body with a wavy, scalloped bottom edge and two dark eyes.
+     * The rounded top and rippling skirt make it read clearly differently from
+     * both the circular gold player and the squat green slime.
+     */
+    private void drawGhost(Graphics2D g2, Ghost ghost) {
+        int x = ghost.getCol() * TILE_SIZE;
+        int y = HUD_HEIGHT + ghost.getRow() * TILE_SIZE;
+        int margin = TILE_SIZE / 6;
+        int bodyX = x + margin;
+        int bodyW = TILE_SIZE - 2 * margin;
+        int topY = y + margin;
+        int bottomY = y + TILE_SIZE - margin;
+        int domeH = bodyW; // dome arc height matches its width for a round top
+
+        // Body: a rounded-top rectangle whose lower edge is replaced by the
+        // scalloped skirt drawn below.
+        g2.setColor(GHOST_COLOR);
+        g2.fillArc(bodyX, topY, bodyW, domeH, 0, 180);
+        g2.fillRect(bodyX, topY + domeH / 2, bodyW,
+                bottomY - (topY + domeH / 2));
+
+        // Scalloped skirt: three downward bumps along the bottom edge.
+        int waveW = bodyW / 3;
+        for (int i = 0; i < 3; i++) {
+            int wx = bodyX + i * waveW;
+            g2.fillArc(wx, bottomY - waveW, waveW, waveW, 180, 180);
+        }
+
+        // Outline the dome top so the silhouette is distinct from the floor.
+        g2.setColor(GHOST_EDGE_COLOR);
+        g2.drawArc(bodyX, topY, bodyW, domeH, 0, 180);
+
+        // Two dark eyes centered in the upper body.
+        int eyeR = TILE_SIZE / 14;
+        int eyeY = topY + domeH / 2;
+        int leftEyeX = bodyX + bodyW / 3 - eyeR;
+        int rightEyeX = bodyX + 2 * bodyW / 3 - eyeR;
+        g2.setColor(GHOST_EYE_COLOR);
         g2.fillOval(leftEyeX, eyeY, eyeR * 2, eyeR * 2);
         g2.fillOval(rightEyeX, eyeY, eyeR * 2, eyeR * 2);
     }

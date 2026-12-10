@@ -13,7 +13,7 @@
  * @author Le Minh Loc
  * @version December 9, 2026
  */
-public class Slime {
+public class Slime implements Enemy {
 
     /** Horizontal movement step to the right. */
     public static final int DIR_RIGHT = 1;
@@ -87,5 +87,15 @@ public class Slime {
      */
     public int getDirection() {
         return direction;
+    }
+
+    /**
+     * Returns the slime's move interval. The patrolling slime acts after every
+     * successful player move, so its interval is one.
+     * @return {@code 1}
+     */
+    @Override
+    public int getMoveInterval() {
+        return 1;
     }
 }
