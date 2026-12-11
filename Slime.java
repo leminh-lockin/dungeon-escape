@@ -89,6 +89,26 @@ public class Slime implements Enemy {
         return direction;
     }
 
+    /*
+     * Relocates the slime to the given tile. This is a test-only seam: it lets
+     * the health/contact tests place the enemy at a precise position without
+     * relying on its patrol schedule. It changes no gameplay behavior because
+     * the game itself never calls it.
+     */
+    void setTileForTesting(int row, int col) {
+        this.row = row;
+        this.col = col;
+    }
+
+    /*
+     * Sets the slime's horizontal facing. This is a test-only seam used to
+     * place the patrolling enemy so it steps onto the player on a predictable
+     * turn. It changes no gameplay behavior because the game never calls it.
+     */
+    void setDirectionForTesting(int direction) {
+        this.direction = (direction == DIR_LEFT) ? DIR_LEFT : DIR_RIGHT;
+    }
+
     /**
      * Returns the slime's move interval. The patrolling slime acts after every
      * successful player move, so its interval is one.

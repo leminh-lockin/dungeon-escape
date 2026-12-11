@@ -51,6 +51,23 @@ public class Dungeon {
     // Whether the player has completed the dungeon by reaching the exit.
     private boolean completed;
 
+    // The player's remaining health points. The player starts at MAX_HEALTH
+    // and loses one point each time an enemy makes contact, clamped so it can
+    // never drop below zero. Reaching zero ends the run in defeat.
+    private int health;
+
+    // Whether the player has been defeated (health reached zero). Once true,
+    // neither the player nor the enemies may act any further.
+    private boolean defeated;
+
+    // The number of remaining successful turns during which the player is
+    // shielded from damage. When the player is hit this is set to
+    // PROTECTION_TURNS and then decremented by exactly one at the start of each
+    // later successful turn. Rejected (blocked) moves never reach this logic, so
+    // they cannot consume or shorten the protection window. While the value is
+    // positive, enemy contact is ignored.
+    private int protectionTurns;
+
     // The enemies that act in response to the player's successful moves. Each
     // enemy takes a step according to its own move interval (see Enemy), so the
     // slime acts every turn while the ghost acts every second turn. Holding
@@ -69,6 +86,15 @@ public class Dungeon {
 
     // Points awarded once for completing the dungeon.
     public static final int COMPLETION_BONUS = 100;
+
+    // The number of health points the player starts with. The HUD renders one
+    // heart per point, so this also fixes the maximum number of hearts shown.
+    public static final int MAX_HEALTH = 3;
+
+    // The number of successful turns the player is protected from damage
+    // immediately after taking a hit. During this window enemy contact is
+    // ignored, giving the player a chance to move away.
+    public static final int PROTECTION_TURNS = 2;
 
     // Fixed, reachable coin positions as {row, col} pairs. Every coordinate is
     // an interior floor tile well inside the wall border, so all are reachable.
@@ -135,6 +161,13 @@ public class Dungeon {
         completed = false;
         turnCount = 0;
         score = 0;
+
+        // The game starts at full health, not defeated, and with no active
+        // protection. The shield counter is armed to a positive value only once
+        // the player is damaged.
+        health = MAX_HEALTH;
+        defeated = false;
+        protectionTurns = 0;
 
         // Place the patrolling slime on an open floor tile away from the
         // player's start, the coins, the key, and the exit. Row 1, column 3 is
@@ -242,8 +275,9 @@ public class Dungeon {
      * @return true if the player moved, false if the move was rejected
      */
     public boolean movePlayer(int dRow, int dCol) {
-        // Once the dungeon is complete, the player can no longer move.
-        if (completed) {
+        // Once the dungeon is complete OR the player is defeated, the run is
+        // over: no further movement is allowed and nothing else changes.
+        if (completed || defeated) {
             return false;
         }
         // A legal step changes exactly one axis by exactly one cell. This
@@ -277,23 +311,144 @@ public class Dungeon {
             keyPresent = false;
             hasKey = true;
         }
+        // Contact damage (1): check whether the player has stepped onto a tile
+        // that is already occupied by an enemy. Rejected moves never reach
+        // this code, so blocked movement cannot advance or erode the shield.
+        boolean damagedThisTurn = tryApplyContactDamage();
+        // Enemies act only in response to a successful player move, and only
+        // while the player has not just been defeated. Each enemy steps on its
+        // own cadence: an enemy moves when the turn count is a multiple of its
+        // interval, so the slime (interval 1) acts every turn while the ghost
+        // (interval 2) acts once every two successful moves.
+        if (!defeated) {
+            for (Enemy enemy : enemies) {
+                if (turnCount % enemy.getMoveInterval() == 0) {
+                    enemy.step(this);
+                }
+            }
+            // Contact damage (2): after enemies move, check again for overlap.
+            // At most one damage event may occur per successful turn, so this
+            // second check only fires when the first one did not already land.
+            if (!damagedThisTurn) {
+                damagedThisTurn = tryApplyContactDamage();
+            }
+        }
         // Entering the (now unlocked) exit completes the dungeon and awards
-        // the completion bonus exactly once.
-        if (targetIsExit) {
+        // the completion bonus, but only if the player survived this turn.
+        // Defeat takes priority over completion: on a losing turn reaching the
+        // exit does not finish the run and no bonus is added.
+        if (targetIsExit && !defeated) {
             completed = true;
             score += COMPLETION_BONUS;
         }
-        // Enemies act only in response to a successful player move (rejected
-        // moves skip this block entirely). Each enemy steps on its own cadence:
-        // an enemy moves when the turn count is a multiple of its interval, so
-        // the slime (interval 1) acts every turn while the ghost (interval 2)
-        // acts once every two successful moves.
-        for (Enemy enemy : enemies) {
-            if (turnCount % enemy.getMoveInterval() == 0) {
-                enemy.step(this);
-            }
+        // Advance the shield clock by exactly one successful turn. The turn on
+        // which the player was hit does not consume the window it just opened,
+        // and a rejected (blocked) move never reaches this line, so blocked
+        // movement cannot shorten the protection period.
+        if (protectionTurns > 0 && !damagedThisTurn) {
+            protectionTurns--;
         }
         return true;
+    }
+
+    /*
+     * Inspects every enemy for a tile-level collision with the player and, if
+     * exactly one is found and the player is not currently shielded, applies
+     * one point of damage, arms the post-hit protection window, and (if
+     * health hits zero) marks the run as defeated. Returns true when damage
+     * was applied this call, false when the player is shielded or no enemy is
+     * on the player's tile.
+     */
+    private boolean tryApplyContactDamage() {
+        // The shield suppresses contact for a fixed number of successful
+        // turns immediately after the previous hit, and blocks re-entry while
+        // the player is standing on an enemy's tile for several turns in a row.
+        if (isShielded()) {
+            return false;
+        }
+        for (Enemy enemy : enemies) {
+            if (enemy.getRow() == playerRow && enemy.getCol() == playerCol) {
+                applyDamage();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /*
+     * Removes one health point (clamped at zero), arms the protection window,
+     * and records defeat the moment health runs out. Never drops health
+     * below zero, and once defeated the flag stays set for the rest of the run.
+     */
+    private void applyDamage() {
+        health = Math.max(0, health - 1);
+        protectionTurns = PROTECTION_TURNS;
+        if (health == 0) {
+            defeated = true;
+        }
+    }
+
+    /*
+     * Reports whether the player is currently inside the post-hit protection
+     * window. The shield simply counts down one per successful turn (never on a
+     * blocked move), so contact is ignored while any turns remain.
+     */
+    private boolean isShielded() {
+        return protectionTurns > 0;
+    }
+
+    /**
+     * Returns the player's remaining health points. The value is always in
+     * the range {@code 0} to {@link #MAX_HEALTH} and reaches zero exactly when
+     * the player is defeated.
+     * @return the current health
+     */
+    public int getHealth() {
+        return health;
+    }
+
+    /**
+     * Reports whether the player has been defeated (health reached zero).
+     * When true, further player moves are rejected and enemies no longer act.
+     * @return true if the player has lost the run
+     */
+    public boolean isDefeated() {
+        return defeated;
+    }
+
+    /**
+     * Reports whether the player is currently inside the short protection
+     * window granted after taking damage. While shielded, contact with an
+     * enemy does not reduce health.
+     * @return true if the player is temporarily protected from damage
+     */
+    public boolean isProtected() {
+        return isShielded();
+    }
+
+    /*
+     * Forces the player's health to a given value. This is a test-only seam:
+     * it lets the health/defeat tests start from a specific amount without
+     * choreographing many real hits, and it clears any active protection so a
+     * freshly placed enemy contact is guaranteed to register. It changes no
+     * gameplay behavior because the game itself never calls it.
+     */
+    void setHealthForTesting(int value) {
+        this.health = Math.max(0, Math.min(MAX_HEALTH, value));
+        this.protectionTurns = 0;
+        this.defeated = this.health == 0;
+    }
+
+    /*
+     * Places the player at a given tile. This is a test-only seam: it lets the
+     * health/defeat tests start from a precise position without walking a
+     * multi-tile route past enemies. It leaves the turn count and protection
+     * window untouched, so blocked/protection timing can be checked exactly. It
+     * changes no gameplay behavior because the game itself never calls it.
+     */
+    void setPlayerForTesting(int row, int col) {
+        this.playerRow = row;
+        this.playerCol = col;
     }
 
     /**

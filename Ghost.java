@@ -105,4 +105,15 @@ public class Ghost implements Enemy {
     public int getMoveInterval() {
         return MOVE_INTERVAL;
     }
+
+    /*
+     * Relocates the ghost to the given tile. This is a test-only seam: it lets
+     * the health/contact tests place the enemy at a precise position without
+     * relying on its chase schedule. It changes no gameplay behavior because
+     * the game itself never calls it.
+     */
+    void setTileForTesting(int row, int col) {
+        this.row = row;
+        this.col = col;
+    }
 }

@@ -47,6 +47,12 @@ class GamePanel extends JPanel {
     private static final Color GHOST_COLOR = Color.decode("#dceffb");
     private static final Color GHOST_EDGE_COLOR = Color.decode("#7fb4d6");
     private static final Color GHOST_EYE_COLOR = Color.decode("#1b3a52");
+    private static final Color HEART_FULL_COLOR = Color.decode("#ff4d5e");
+    private static final Color HEART_EMPTY_COLOR = Color.decode("#3a2530");
+    private static final Color HEART_EDGE_COLOR = Color.decode("#7a1f2a");
+    private static final Color SHIELD_COLOR = Color.decode("#36c5ff");
+    private static final Color DEFEAT_OVERLAY = new Color(20, 0, 0, 195);
+    private static final Color DEFEAT_TEXT_COLOR = Color.decode("#ff5566");
 
     /**
      * Creates a panel that renders the given dungeon.
@@ -148,6 +154,13 @@ class GamePanel extends JPanel {
         // Overlay a completion message once the dungeon is finished.
         if (dungeon.isCompleted()) {
             drawCompletionMessage(g2);
+        }
+
+        // Overlay a Game Over message once the player has been defeated. The
+        // model keeps completion and defeat mutually exclusive, so at most one
+        // of these banners is ever shown.
+        if (dungeon.isDefeated()) {
+            drawDefeatMessage(g2);
         }
     }
 
@@ -371,8 +384,31 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Draws the heads-up display band showing the current score and whether the
-     * player currently possesses the key.
+     * Overlays a translucent dark-red band and a clear Game Over message across
+     * the center of the dungeon once the player has been defeated.
+     */
+    private void drawDefeatMessage(Graphics2D g2) {
+        int w = getWidth();
+        int h = getHeight();
+        int bandHeight = HUD_HEIGHT + 2 * TILE_SIZE;
+        int bandY = (h - bandHeight) / 2;
+
+        g2.setColor(DEFEAT_OVERLAY);
+        g2.fillRect(0, bandY, w, bandHeight);
+
+        g2.setColor(DEFEAT_TEXT_COLOR);
+        g2.setFont(getFont().deriveFont(Font.BOLD, 28f));
+        String message = "Game Over";
+        FontMetrics fm = g2.getFontMetrics();
+        int textX = (w - fm.stringWidth(message)) / 2;
+        int textY = bandY + bandHeight / 2 + fm.getAscent() / 2;
+        g2.drawString(message, textX, textY);
+    }
+
+    /*
+     * Draws the heads-up display band showing the current score, the player's
+     * health as a row of hearts, whether the player is temporarily protected
+     * from damage, and whether the player currently possesses the key.
      */
     private void drawHud(Graphics2D g2) {
         g2.setColor(HUD_BG_COLOR);
@@ -384,11 +420,53 @@ class GamePanel extends JPanel {
 
         // Score, on the left.
         g2.setColor(HUD_TEXT_COLOR);
-        g2.drawString("Score: " + dungeon.getScore(), 12, textY);
+        String scoreText = "Score: " + dungeon.getScore();
+        g2.drawString(scoreText, 12, textY);
+
+        // Health hearts, immediately right of the score. One heart per maximum
+        // health point: filled hearts show what remains, dark hearts show what
+        // was lost.
+        int heartSize = 18;
+        int heartGap = 6;
+        int heartX = 12 + fm.stringWidth(scoreText) + 20;
+        int heartY = (HUD_HEIGHT - heartSize) / 2;
+        for (int i = 0; i < Dungeon.MAX_HEALTH; i++) {
+            boolean filled = i < dungeon.getHealth();
+            drawHeart(g2, heartX, heartY, heartSize, filled);
+            heartX += heartSize + heartGap;
+        }
+
+        // Temporary damage-protection indicator, shown only while shielded, so
+        // the player can tell when contact will not cost a heart.
+        if (dungeon.isProtected()) {
+            g2.setColor(SHIELD_COLOR);
+            g2.drawString("PROTECTED", heartX + 14, textY);
+        }
 
         // Key possession, on the right.
         String keyText = dungeon.hasKey() ? "Key: Yes" : "Key: No";
         g2.setColor(dungeon.hasKey() ? KEY_HELD_COLOR : HUD_TEXT_COLOR);
         g2.drawString(keyText, getWidth() - fm.stringWidth(keyText) - 12, textY);
+    }
+
+    /*
+     * Draws a single small heart at the given top-left corner. A filled heart
+     * uses the bright health color; an empty heart uses a dark color to read as
+     * a lost point, both outlined so the silhouette stays clear at HUD size.
+     */
+    private void drawHeart(Graphics2D g2, int x, int y, int size, boolean filled) {
+        int half = size / 2;
+        // Two lobes across the top and a point at the bottom form the heart.
+        g2.setColor(filled ? HEART_FULL_COLOR : HEART_EMPTY_COLOR);
+        g2.fillOval(x, y, half, half);
+        g2.fillOval(x + half, y, half, half);
+        int[] xs = { x, x + size, x + half };
+        int[] ys = { y + half, y + half, y + size };
+        g2.fillPolygon(xs, ys, 3);
+
+        g2.setColor(HEART_EDGE_COLOR);
+        g2.drawOval(x, y, half, half);
+        g2.drawOval(x + half, y, half, half);
+        g2.drawPolygon(xs, ys, 3);
     }
 }
