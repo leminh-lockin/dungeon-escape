@@ -1,3 +1,17 @@
 *.class
 .env
 .env.*
+
+# Generated Java files
+*.class
+build/
+build_test/
+out/
+
+# Runtime data
+scores.txt
+
+# Local environment
+.env
+.env.*
+!.env.example

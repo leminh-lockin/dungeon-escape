@@ -781,8 +781,18 @@ class GamePanel extends JPanel {
 
         g2.setFont(getFont().deriveFont(Font.BOLD, 15f));
         g2.setColor(SUBTLE_TEXT_COLOR);
-        drawCentered(g2, "Press R to play again or Esc for the title",
-                w / 2, h - 24);
+        // While the player is typing their leaderboard name, the R key is routed
+        // to the name buffer (see handleTypedChar), so it must not be advertised
+        // as a restart control. Show only the keys that are live during name
+        // entry (ENTER submits the name; Esc returns to the title). Otherwise,
+        // restore the normal restart prompt.
+        if (victory && eligible && !scoreRecorded) {
+            drawCentered(g2, "Press ENTER to save your name or Esc for the title",
+                    w / 2, h - 24);
+        } else {
+            drawCentered(g2, "Press R to play again or Esc for the title",
+                    w / 2, h - 24);
+        }
     }
 
     /*

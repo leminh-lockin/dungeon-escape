@@ -6,11 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
 import javax.swing.AbstractAction;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,6 +40,48 @@ import org.junit.jupiter.api.Test;
  * @version December 12, 2026
  */
 public class GamePanelInputTest {
+
+    /*
+     * Temp directories created by this test instance (each JUnit 5 test runs on
+     * its own instance). Every temp resource produced through newTempDir is
+     * recorded here so @AfterEach can delete it even if an assertion fails,
+     * preventing leaked temp dirs/files. None of these ever resolve to the real
+     * workspace ./scores.txt, so the live leaderboard is never touched.
+     */
+    private final List<Path> tempDirs = new ArrayList<>();
+
+    /* Creates a temp directory and registers it for reliable cleanup. */
+    private Path newTempDir(String prefix) throws IOException {
+        Path dir = Files.createTempDirectory(prefix);
+        tempDirs.add(dir);
+        return dir;
+    }
+
+    /*
+     * Removes every temp directory created during the current test (and all of
+     * its contents, including any nested files/dirs) after the test finishes,
+     * regardless of pass/fail.
+     */
+    @AfterEach
+    void cleanUpTempDirs() {
+        for (Path dir : tempDirs) {
+            if (!Files.exists(dir)) {
+                continue;
+            }
+            try (var paths = Files.walk(dir)) {
+                paths.sorted(Comparator.reverseOrder()).forEach(p -> {
+                    try {
+                        Files.deleteIfExists(p);
+                    } catch (IOException ignored) {
+                        // best-effort cleanup; nothing actionable here
+                    }
+                });
+            } catch (IOException ignored) {
+                // best-effort cleanup; nothing actionable here
+            }
+        }
+        tempDirs.clear();
+    }
 
     /*
      * Drives the session's active floor to a genuine completion, mirroring the
@@ -69,10 +116,11 @@ public class GamePanelInputTest {
 
     /*
      * A leaderboard backed by a file in a throwaway temp directory, so tests
-     * never touch the real scores.txt.
+     * never touch the real scores.txt. The directory is registered for cleanup
+     * in @AfterEach.
      */
-    private static Leaderboard tempLeaderboard() throws Exception {
-        Path dir = Files.createTempDirectory("de-lb-");
+    private Leaderboard tempLeaderboard() throws Exception {
+        Path dir = newTempDir("de-lb-");
         return new Leaderboard(dir.resolve("scores.txt"));
     }
 
@@ -291,7 +339,7 @@ public class GamePanelInputTest {
     @Test
     public void failedSaveDoesNotReportSuccess() throws Exception {
         // Back the leaderboard by a directory so every write fails at the OS level.
-        Path dir = Files.createTempDirectory("de-lb-fail-");
+        Path dir = newTempDir("de-lb-fail-");
         Path notAFile = dir.resolve("a-directory");
         Files.createDirectory(notAFile);
         Leaderboard board = new Leaderboard(notAFile);
