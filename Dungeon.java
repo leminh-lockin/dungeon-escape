@@ -45,8 +45,14 @@ public class Dungeon {
     private boolean keyPresent;
 
     // The fixed location of the single exit, as {row, col}.
-    private final int exitRow;
-    private final int exitCol;
+    private int exitRow;
+    private int exitCol;
+
+    // The number of the dungeon floor this model represents (1, 2, or 3).
+    // Floor 1 is the original open layout used by the default constructor and
+    // the pre-existing tests; floors 2 and 3 add interior walls for increasing
+    // difficulty. This value is immutable for the life of a Dungeon instance.
+    private final int floorNumber;
 
     // Whether the player has completed the dungeon by reaching the exit.
     private boolean completed;
@@ -96,9 +102,11 @@ public class Dungeon {
     // ignored, giving the player a chance to move away.
     public static final int PROTECTION_TURNS = 2;
 
-    // Fixed, reachable coin positions as {row, col} pairs. Every coordinate is
-    // an interior floor tile well inside the wall border, so all are reachable.
-    // None coincides with the key, the exit, or the player's starting tile.
+    // Fixed, reachable coin positions as {row, col} pairs for the first floor.
+    // Every coordinate is an interior floor tile well inside the wall border, so
+    // all are reachable. None coincides with the key, the exit, or the player's
+    // starting tile. These are the positions relied upon by the pre-existing
+    // floor-1 tests.
     private static final int[][] COIN_POSITIONS = {
             {1, 1},
             {1, COLS - 2},
@@ -107,25 +115,60 @@ public class Dungeon {
             {ROWS / 2, 2}
     };
 
+    // The number of distinct dungeon floors a full run must clear.
+    public static final int TOTAL_FLOORS = 3;
+
     // Fixed, reachable key position (interior floor, not on the player start,
-    // a coin, or the exit).
+    // a coin, or the exit) for the first floor.
     private static final int KEY_ROW = ROWS - 2;
     private static final int KEY_COL = COLS / 2;
 
     // Fixed, reachable exit position (interior floor, not on the player start,
-    // a coin, or the key).
+    // a coin, or the key) for the first floor.
     private static final int EXIT_ROW = ROWS / 2;
     private static final int EXIT_COL = COLS - 2;
 
     /**
-     * Builds the default dungeon: a rectangular wall border surrounding an
-     * open floor interior, with the player placed at the center floor tile.
+     * Builds the default (first-floor) dungeon: a rectangular wall border
+     * surrounding an open floor interior, with the player placed at the center
+     * floor tile. This is the exact layout the pre-existing tests rely upon.
      */
     public Dungeon() {
+        this(1);
+    }
+
+    /**
+     * Builds the dungeon for the requested floor number. Floor 1 is the open
+     * layout used by the default constructor and the original tests. Floors 2
+     * and 3 add scattered interior wall pillars (which never seal off a region,
+     * so every special tile stays reachable) together with different key, exit,
+     * coin, player, and enemy placements, giving a visibly harder maze as the
+     * player descends. The supplied floor number is clamped to the range
+     * {@code 1..}{@link #TOTAL_FLOORS}.
+     * @param floorNumber the floor to build (1, 2, or 3)
+     */
+    public Dungeon(int floorNumber) {
+        this(floorNumber, MAX_HEALTH);
+    }
+
+    /**
+     * Builds the dungeon for the requested floor number, starting the player
+     * with a given amount of health. This is the constructor the multi-floor
+     * session uses to carry the player's remaining health from one floor to the
+     * next; the health is clamped into the range {@code 0..}{@link #MAX_HEALTH}
+     * and, when it reaches zero, the run starts already defeated. The two-arg
+     * form leaves the original one-arg behavior unchanged because it defaults
+     * to full health.
+     * @param floorNumber the floor to build (1, 2, or 3)
+     * @param startingHealth the health the player begins this floor with
+     */
+    public Dungeon(int floorNumber, int startingHealth) {
+        int floor = Math.max(1, Math.min(TOTAL_FLOORS, floorNumber));
+        this.floorNumber = floor;
         grid = new TileType[ROWS][COLS];
         coinGrid = new boolean[ROWS][COLS];
 
-        // Fill the interior with floor, then raise the border walls.
+        // Start from a fully open interior, then raise the border walls.
         for (int row = 0; row < ROWS; row++) {
             for (int col = 0; col < COLS; col++) {
                 boolean border = (row == 0 || row == ROWS - 1
@@ -134,13 +177,23 @@ public class Dungeon {
             }
         }
 
-        // Place the player on an open floor tile near the center.
-        playerRow = ROWS / 2;
-        playerCol = COLS / 2;
+        // Raise this floor's interior wall pillars. Floor 1 has none, matching
+        // the original open layout. Because each pillar is an isolated
+        // (non-cutting) cluster inside the open field, the interior always
+        // remains fully connected, so the key and exit below are reachable.
+        for (int[] wall : interiorWallsFor(floor)) {
+            grid[wall[0]][wall[1]] = TileType.WALL;
+        }
 
-        // Place coins at the fixed positions, skipping any that would overlap
-        // the player's starting tile so the player never spawns on a coin.
-        for (int[] pos : COIN_POSITIONS) {
+        // Place the player on an open floor tile near the center.
+        int[] start = playerStartFor(floor);
+        playerRow = start[0];
+        playerCol = start[1];
+
+        // Place coins at this floor's positions, skipping any that would
+        // overlap the player's starting tile so the player never spawns on a
+        // coin. Coin positions are chosen to avoid walls for every floor.
+        for (int[] pos : coinPositionsFor(floor)) {
             int row = pos[0];
             int col = pos[1];
             if (grid[row][col] == TileType.FLOOR
@@ -149,12 +202,14 @@ public class Dungeon {
             }
         }
 
-        // Place the single key and the single exit at their fixed tiles.
-        keyRow = KEY_ROW;
-        keyCol = KEY_COL;
+        // Place the single key and the single exit at this floor's tiles.
+        int[] key = keyPosFor(floor);
+        keyRow = key[0];
+        keyCol = key[1];
         keyPresent = true;
-        exitRow = EXIT_ROW;
-        exitCol = EXIT_COL;
+        int[] exit = exitPosFor(floor);
+        exitRow = exit[0];
+        exitCol = exit[1];
 
         // The game starts with no key, not completed, on turn zero, and zero points.
         hasKey = false;
@@ -165,27 +220,139 @@ public class Dungeon {
         // The game starts at full health, not defeated, and with no active
         // protection. The shield counter is armed to a positive value only once
         // the player is damaged.
-        health = MAX_HEALTH;
-        defeated = false;
+        health = Math.max(0, Math.min(MAX_HEALTH, startingHealth));
+        defeated = health == 0;
         protectionTurns = 0;
 
         // Place the patrolling slime on an open floor tile away from the
-        // player's start, the coins, the key, and the exit. Row 1, column 3 is
-        // a clear interior floor that does not coincide with any of those.
-        slime = new Slime(1, 3, Slime.DIR_RIGHT);
+        // player's start, the coins, the key, and the exit.
+        int[] slimePos = slimeStartFor(floor);
+        slime = new Slime(slimePos[0], slimePos[1], Slime.DIR_RIGHT);
 
-        // Place the chasing ghost on an open floor tile far from both the
-        // player's start (center) and the slime. Row 9, column 2 is a clear
-        // interior floor that holds no coin and does not coincide with the key,
-        // the exit, the player's start, or the slime, giving the ghost room to
-        // approach without immediately reaching the player.
-        ghost = new Ghost(ROWS - 2, 2);
+        // Place the chasing ghost on an open floor tile far from the player's
+        // start and the slime, giving it room to approach without immediately
+        // reaching the player.
+        int[] ghostPos = ghostStartFor(floor);
+        ghost = new Ghost(ghostPos[0], ghostPos[1]);
 
         // Register both enemies so the game loop can step each on its own
         // cadence. Order is irrelevant since their movement is independent.
         enemies = new java.util.ArrayList<>();
         enemies.add(slime);
         enemies.add(ghost);
+    }
+
+    /*
+     * Per-floor interior wall pillar coordinates as {row, col} pairs. Floor 1
+     * returns an empty array (the original open layout). Floors 2 and 3 return
+     * progressively larger pillar sets that never form a full cut across the
+     * interior, so the field stays connected.
+     */
+    private static int[][] interiorWallsFor(int floor) {
+        if (floor == 1) {
+            return new int[][] {};
+        }
+        if (floor == 2) {
+            return new int[][] {
+                    {2, 2}, {2, 3},
+                    {3, 11}, {4, 11},
+                    {7, 4}, {7, 5},
+                    {8, 10}
+            };
+        }
+        // floor == 3: more pillars than floor 2 for greater difficulty.
+        return new int[][] {
+                {2, 2}, {2, 3}, {2, 4},
+                {3, 8}, {4, 8},
+                {5, 10},
+                {6, 3}, {6, 4},
+                {7, 11}, {8, 11}, {8, 12},
+                {2, 11}, {2, 12},
+                {9, 5}
+        };
+    }
+
+    /*
+     * Per-floor player starting tile as {row, col}. The player keeps the
+     * central start on every floor.
+     */
+    private static int[] playerStartFor(int floor) {
+        return new int[] {ROWS / 2, COLS / 2};
+    }
+
+    /*
+     * Per-floor coin positions as {row, col} pairs, chosen to sit on open floor
+     * tiles for the given layout and away from the start, key, and exit.
+     */
+    private static int[][] coinPositionsFor(int floor) {
+        if (floor == 1) {
+            return COIN_POSITIONS;
+        }
+        if (floor == 2) {
+            return new int[][] {
+                    {1, 1}, {1, 13}, {9, 1}, {5, 2}, {1, 5}
+            };
+        }
+        // floor == 3
+        return new int[][] {
+                {1, 1}, {1, 7}, {5, 2}, {5, 13}, {9, 13}
+        };
+    }
+
+    /*
+     * Per-floor key position as {row, col}.
+     */
+    private static int[] keyPosFor(int floor) {
+        if (floor == 1) {
+            return new int[] {KEY_ROW, KEY_COL};
+        }
+        if (floor == 2) {
+            return new int[] {1, 7};
+        }
+        // floor == 3
+        return new int[] {1, 13};
+    }
+
+    /*
+     * Per-floor exit position as {row, col}.
+     */
+    private static int[] exitPosFor(int floor) {
+        if (floor == 1) {
+            return new int[] {EXIT_ROW, EXIT_COL};
+        }
+        if (floor == 2) {
+            return new int[] {9, 13};
+        }
+        // floor == 3
+        return new int[] {9, 1};
+    }
+
+    /*
+     * Per-floor slime starting tile as {row, col}.
+     */
+    private static int[] slimeStartFor(int floor) {
+        if (floor == 1) {
+            return new int[] {1, 3};
+        }
+        if (floor == 2) {
+            return new int[] {1, 9};
+        }
+        // floor == 3
+        return new int[] {1, 5};
+    }
+
+    /*
+     * Per-floor ghost starting tile as {row, col}.
+     */
+    private static int[] ghostStartFor(int floor) {
+        if (floor == 1) {
+            return new int[] {ROWS - 2, 2};
+        }
+        if (floor == 2) {
+            return new int[] {9, 5};
+        }
+        // floor == 3
+        return new int[] {9, 9};
     }
 
     /**
@@ -202,6 +369,14 @@ public class Dungeon {
      */
     public Ghost getGhost() {
         return ghost;
+    }
+
+    /**
+     * Returns the number of the floor this dungeon represents.
+     * @return the floor number (1, 2, or 3)
+     */
+    public int getFloorNumber() {
+        return floorNumber;
     }
 
     /**
